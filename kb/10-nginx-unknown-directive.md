@@ -6,23 +6,91 @@ nginx fails to start: `unknown directive` in a configuration file
 
 ## Environment
 
-- Ubuntu Server (tested on 26.04 LTS), AWS EC2
-- nginx 1.28.x mand will not load
-**Related incident:** `incidents/10-capstone2.md`
+- Ubuntu Server (tested on 24.04 LTS), AWS EC2
+- nginx 1.28.x managed by systemd
 
-**Subject: Resolved: your website is back online**
+## Symptom
 
-Hi,
+- The website is unreachable.
+- `curl` from another machine fails immediately with "Couldn't connect" (connection refused), not after a long wait.
+- `systemctl status nginx` shows `failed`.
+- `systemctl restart nginx` fails with `Job for nginx.service failed because the control process exited with error code`.
 
-Thanks for reporting this. Your website was down because the web server software could not start. One of its settings files contained a line it did not recognise, and the server refuses to start when its settings contain an error.
+## Cause
 
-I removed that line, checked that the settings were valid, and started the server again. Your website now loads normally, both from the server itself and from the internet.
+nginx checks its configuration before it starts. A directive that is misspelled or does not exist (for example a typo) makes that check fail, so nginx does not start. The error message names the file and the line.
 
-I cannot tell how the line got there. If you or your team edited the website's settings shortly before about 05:44 UTC today, that is the likely source. Let me know and I can help make sure it does not happen again.
+## Solution
 
-To avoid a repeat, run the web server's built-in settings check before restarting it, and keep a backup copy of the file before editing it.
+1. Look at the service state and the error.
 
-Please reply if you notice anything else.
+```bash
+systemctl status nginx --no-pager
+```
 
-Kind regards,
-Sejal
+2. Run the configuration test. It prints the file and line number of the problem.
+
+```bash
+sudo nginx -t
+```
+
+Example output: `unknown directive "this_is_a_typo" in /etc/nginx/sites-enabled/default:1`
+
+3. Look at the lines around the one it names.
+
+```bash
+sudo sed -n '1,10p' /etc/nginx/sites-enabled/default
+```
+
+4. Make a backup, then fix or remove only that line.
+
+```bash
+sudo cp /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/default.bak
+sudo nano /etc/nginx/sites-enabled/default
+```
+
+5. Test again. Repeat until you see `syntax is ok` and `test is successful`. Do not start nginx before this passes.
+
+```bash
+sudo nginx -t
+```
+
+6. Start nginx.
+
+```bash
+sudo systemctl start nginx
+```
+
+## Verification
+
+1. Confirm the service is running:
+
+```bash
+systemctl status nginx --no-pager
+```
+
+Expected: `active (running)`.
+
+2. Confirm it answers locally:
+
+```bash
+curl -I localhost
+```
+
+Expected: `HTTP/1.1 200 OK`.
+
+3. From another machine, run `curl -I http://<server-ip>` and expect `200 OK`.
+
+## Notes
+
+- A fast "connection refused" means nothing is listening. A long wait followed by a timeout usually points to a firewall or security group instead.
+- `/etc/nginx/sites-enabled/` often contains symlinks. If you edit with `sed -i`, add `--follow-symlinks`, otherwise `sed` replaces the symlink with a regular file.
+- `journalctl -xeu nginx.service --no-pager -n 30` shows the same error if `nginx -t` is not available.
+- Restarting again without fixing the file will not help.
+
+## Prevention
+
+- Run `sudo nginx -t && sudo systemctl reload nginx` for every change.
+- Back up files before editing them.
+- Keep configuration in version control.
+- Monitor the website from outside and alert on failures.
