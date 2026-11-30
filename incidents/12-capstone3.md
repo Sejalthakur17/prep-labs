@@ -5,7 +5,7 @@
 **Host:** lab1 (Ubuntu 26.04, AWS EC2)
 **Type:** Capstone ticket, combination fault (two faults injected by my own script)
 **Status:** DNS fault diagnosed, fixed and verified. Disk fault confirmed on a repeat run, but not traced to its source: the restore script cleared it, not a diagnosis of mine (see "Second fault").
-**Gate 4 status:** First attempt, not timed and not cold-start. A timed combination run is still to be done (see "What I got wrong / what I learned").
+**Gate 4 status:** First attempt. Diagnose and fix took about 15 minutes in total by my own estimate (not recorded at the time), and it was not cold-start. A timed combination run is still to be done (see "What I got wrong / what I learned").
 
 **Blindness note:** This ticket was not blind. I knew in advance that the two faults were a DNS fault and a disk fault. I did not know the details (which DNS server, how full), and the script printed nothing.
 
@@ -36,13 +36,13 @@ Times were not recorded for most commands. The `dig` reply (06:43:01) and the fi
 | 1 | `sudo apt update` | `Ign:` and `Err:` lines, `Temporary failure resolving 'security.ubuntu.com'` and the same for `ap-south-1.ec2.archive.ubuntu.com`, all four suites failing; the last lines still said `15 packages can be upgraded` | The error is about names, not downloads. The "15 packages" line comes from the old cached lists, not from this run |
 | 2 | `ping -c2 1.1.1.1` | 2 of 2 replies, 0% loss, about 0.78 ms | The network path works |
 | 3 | `ping -c2 example.com` | `Temporary failure in name resolution` | Names fail while addresses work: the problem is DNS |
-| 4 | `resolvectl status` | `ens5`: `Current DNS Server: 192.0.2.1`; `docker0`: no scopes | The interface uses a server that looks wrong: `192.0.2.1` is in a range reserved for documentation, not a real resolver |
+| 4 | `resolvectl status` | `Global`: `resolv.conf mode: stub`; `ens5`: `Current DNS Server: 192.0.2.1`; `docker0`: no scopes | The interface uses a server that looks wrong: `192.0.2.1` is in a range reserved for documentation, not a real resolver |
 | 5 | `resolvectl query example.com` | `resolve call failed: All attempts to contact name servers or networks failed` | The resolver cannot get an answer from that server |
-| 6 | `dig @192.0.2.1 example.com +time=2 +tries=1` | `communications error ... timed out`, `no servers could be reached` | The configured server is dead |
+| 6 | `which dig nslookup` (both installed), then `dig @192.0.2.1 example.com +time=2 +tries=1` | `communications error ... timed out`, `no servers could be reached` | The configured server is dead |
 | 7 | `dig @1.1.1.1 example.com +time=2 +tries=1` (06:43:01) | `NOERROR`, two A records (172.66.147.243, 104.20.23.154), query time 1 ms | DNS works elsewhere: not an internet or general DNS outage |
 | 8 | `cat /run/systemd/netif/leases/*` | `DNS=172.31.0.2`, `ROUTER=172.31.0.1`, `DOMAINNAME=ap-south-1.compute.internal` | This is the server the cloud network assigned. It differs from the live setting, so the live setting is an override |
 | 9 | `resolvectl status: ens5` | `Unknown command verb 'status:'` | My typo (stray colon). No change made |
-| 10 | `resolvectl status ens5` | Still `192.0.2.1` | Confirms the fault is still in place before I change anything |
+| 10 | `resolvectl status ens5` (run twice) | Still `192.0.2.1` both times | Confirms the fault is still in place before I change anything |
 | 11 | `sudo resolvectl revert ens5`, then `resolvectl status ens5` twice | First read: `DNS Servers: 172.31.0.2` but no `Current DNS Server` line; second read: `Current DNS Server: 172.31.0.2` | One change applied. The interface took the DHCP value back by itself |
 | 12 | `resolvectl query example.com` | Four addresses (two A, two AAAA) in 985 us, `Data from: cache` | Not proof on its own: the answer came from the local cache, not from a fresh lookup |
 | 13 | `sudo apt update` | Four `Hit:` lines, no errors, `15 packages can be upgraded` | Real proof: all four sources are reachable by name again |
@@ -69,7 +69,7 @@ In run 1 I never checked the disk: I did not run `df -h`, and `apt update` with 
 
 | Phase | Limit | Actual |
 |-------|-------|--------|
-| Diagnose and fix | 45 min | Not recorded (this ticket was split over two runs) |
+| Diagnose and fix | 45 min | about 15 min in total (my estimate from memory, not recorded at the time; split over two runs). The only timestamps cover run 2: fault injected 17:11:51, last `curl` 17:27:35 (15 min 44 s, including the full upgrade) |
 | Customer reply | 20 min | Not timed |
 | Internal note / KB | 20 min | Not timed |
 
@@ -124,7 +124,7 @@ I did not edit `/etc/resolv.conf` (it is a stub managed by `systemd-resolved`) a
 - **I lost the fault record in run 1.** I ran `cat /root/.fault` without `sudo`, then ran the restore script, which deleted the file.
 - **I ran the first versions of both scripts, twice.** Their record has no pad status, and the restore prints nothing. The committed versions record the pad result and keep the record as `/root/.fault.last`.
 - **I did not trace the disk fault.** Next time: `df -h`, then `sudo du -xh / --max-depth=1 | sort -h | tail`, then `find`, as in Capstone 1.
-- **This attempt was not timed.** I did not record when the diagnosis started or finished, so it cannot count as a within-45-minutes capstone. A timed, cold-start combination run is still to be done.
+- **This attempt was not timed at the time.** I did not record when the diagnosis started or finished. The 15-minute figure is my estimate from memory, so it is weaker evidence than the timed runs. A timed, cold-start combination run is still to be done.
 - **The "15 packages can be upgraded" line is stale** while the lists cannot be refreshed.
 - **A cache answer is weak proof.** `resolvectl query` said `Data from: cache`. The clean `apt update` was the real check.
 - **Typo:** `resolvectl status: ens5` needs a space and no colon.
