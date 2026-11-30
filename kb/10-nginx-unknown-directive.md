@@ -1,4 +1,4 @@
-# KB article: nginx fails to start with "unknown directive"
+# nginx fails to start: `unknown directive` in a configuration file
 
 ## Title
 
@@ -6,7 +6,7 @@ nginx fails to start: `unknown directive` in a configuration file
 
 ## Environment
 
-- Ubuntu Server (tested on 24.04 LTS), AWS EC2
+- Ubuntu Server (tested on 26.04 LTS), AWS EC2
 - nginx 1.28.x managed by systemd
 
 ## Symptom
@@ -42,10 +42,10 @@ Example output: `unknown directive "this_is_a_typo" in /etc/nginx/sites-enabled/
 sudo sed -n '1,10p' /etc/nginx/sites-enabled/default
 ```
 
-4. Make a backup, then fix or remove only that line.
+4. Make a backup **outside nginx's include folders**, then fix or remove only that line.
 
 ```bash
-sudo cp /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/default.bak
+sudo cp /etc/nginx/sites-enabled/default ~/default.bak
 sudo nano /etc/nginx/sites-enabled/default
 ```
 
@@ -87,10 +87,11 @@ Expected: `HTTP/1.1 200 OK`.
 - `/etc/nginx/sites-enabled/` often contains symlinks. If you edit with `sed -i`, add `--follow-symlinks`, otherwise `sed` replaces the symlink with a regular file.
 - `journalctl -xeu nginx.service --no-pager -n 30` shows the same error if `nginx -t` is not available.
 - Restarting again without fixing the file will not help.
+- Do not keep backups inside `/etc/nginx/sites-enabled/`. nginx loads every file in that folder (`include /etc/nginx/sites-enabled/*;`), so a leftover `default.bak` becomes a second configuration and can cause conflicts such as duplicate `default_server` errors. If you already left one there, move it out with `sudo mv /etc/nginx/sites-enabled/default.bak ~/`, then run `sudo nginx -t`.
 
 ## Prevention
 
 - Run `sudo nginx -t && sudo systemctl reload nginx` for every change.
-- Back up files before editing them.
+- Keep a backup before editing config, stored outside the nginx include folders: `sudo cp /etc/nginx/sites-enabled/default ~/default.bak`
 - Keep configuration in version control.
 - Monitor the website from outside and alert on failures.
