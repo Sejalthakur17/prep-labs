@@ -7,7 +7,7 @@
 
 Hi,
 
-Thanks for reporting this, and I am sorry for the disruption. Your website was unavailable for about 6 minutes (from about 05:44 to 05:50 UTC today). It was down because the web server software could not start. One of its settings files contained a line it did not recognise, and the server refuses to start when its settings contain an error.
+Thanks for reporting this, and I am sorry for the disruption. Your website was unavailable from at least 05:44 UTC until about 05:50 UTC today. It was down because the web server software could not start. One of its settings files contained a line it did not recognise, and the server refuses to start when its settings contain an error.
 
 I removed that line, checked that the settings were valid, and started the server again. Your website now loads normally, both from the server itself and from the internet.
 

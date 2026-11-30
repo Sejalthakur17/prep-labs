@@ -31,7 +31,7 @@ I cannot tell how the large file was created. If you or your team ran a backup, 
 - Make sure log files are rotated, so they cannot grow without limit.
 - If you store large amounts of data, keep it on a separate disk from the main system.
 
-If you notice any problem, reply to this message and I will look at it right away.
+If you notice any problem, reply to this message and I will look at it as soon as I see your message.
 
 Kind regards,
 Sejal Thakur
