@@ -198,13 +198,12 @@ Timed "surprise ticket" practice: 45 minutes to diagnose, 20 for the customer re
 
 ## Notes and cheat sheets
 
-- [Processes, packages and systemd](notes/systemd.md)
+- [Processes, packages and systemd](notes/processes-packages-systemd.md)
 - [Packet capture with `tcpdump`](notes/tcpdump.md)
 - [TCP basics](notes/tcp.md)
 - [TLS basics](notes/tls.md)
 - [Firewalls on EC2: security groups and `ufw`](notes/firewalls.md)
 - [Linux bridge and bond with network namespaces](notes/bond-bridge.md) (commands, lab log, troubleshooting table, interview Q&A)
-- [KVM, QEMU and libvirt: concepts and the nested-virtualization host](notes/kvm-host.md)
 - [KVM first guest: cloud image, cloud-init, libvirt network, snapshots](notes/kvm-first-guest.md) (commands, measurements, problems and fixes, interview Q&A)
 - [KVM guest failures: four faults, troubleshooting table and mistakes](incidents/06-kvm.md)
 - [LXD vs Docker vs KVM: measured comparison](notes/virtualization-comparison.md)
