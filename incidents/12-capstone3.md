@@ -1,9 +1,11 @@
 # Incident 12: Capstone 3 - software updates fail (dead DNS server, then a nearly full disk)
 
 **Dates:** Sat 28 Nov 2026 (DNS fault, run 1) and Sun 29 Nov 2026 (disk fault, repeat run). Times are UTC.
+**Written up:** Sun 29 Nov 2026 (the work itself was done on the dates above)
 **Host:** lab1 (Ubuntu 26.04, AWS EC2)
 **Type:** Capstone ticket, combination fault (two faults injected by my own script)
 **Status:** DNS fault diagnosed, fixed and verified. Disk fault confirmed on a repeat run, but not traced to its source: the restore script cleared it, not a diagnosis of mine (see "Second fault").
+**Gate 4 status:** First attempt, not timed and not cold-start. A timed combination run is still to be done (see "What I got wrong / what I learned").
 
 **Blindness note:** This ticket was not blind. I knew in advance that the two faults were a DNS fault and a disk fault. I did not know the details (which DNS server, how full), and the script printed nothing.
 
@@ -60,6 +62,8 @@ In run 1 I never checked the disk: I did not run `df -h`, and `apt update` with 
 | 5 | `sudo apt upgrade` | Plan: 15 packages, download 50.6 MB, then `Error: You don't have enough free space in /var/cache/apt/archives/.` | The second symptom: the download needs about 51 MB and only 30M is free, so apt refused before downloading anything |
 | 6 | `sudo ~/restore-combo.sh` | No output | The first version of the restore script prints nothing. It removed the pad file |
 | 7 | `sudo apt upgrade`, answer `y` | Fetched 50.6 MB, unpacked and set up all 15 packages, initramfs regenerated, `needrestart`: running kernel up to date, no services, containers, user sessions or VM guests need a restart | The upgrade works once the space is back |
+| 8 | `df -h /` (run afterwards) | Size 6.7G, used 3.6G, avail 3.1G, 54% | Space is back to the normal baseline |
+| 9 | `curl -I http://localhost` (17:27:35 GMT) | `200 OK` | The web server works after the upgrade |
 
 ## Time limits
 
@@ -81,7 +85,7 @@ In both cases my own script made the change. In a real ticket I would ask what c
 I saw the symptom and measured the effect (`df`, the `apt` error). I did not:
 
 - run `du` or `find` to locate what was using the space (I knew from reading my own script)
-- run `df -h /` after the restore, so I did not record the free space afterwards
+- run `df -h /` straight after the restore (I ran it later, at about 17:27 UTC: 54% used, 3.1G free)
 - see the DNS and disk symptoms in one run in order (DNS in run 1, disk in run 2)
 
 The disk fix was the restore script removing the pad file. It was not a diagnosis of mine.
@@ -99,8 +103,8 @@ I did not edit `/etc/resolv.conf` (it is a stub managed by `systemd-resolved`) a
 - `resolvectl status ens5`: `Current DNS Server: 172.31.0.2`
 - `sudo apt update`: four `Hit:` lines, no errors
 - `sudo apt upgrade`: 15 packages upgraded; `needrestart` reports the kernel up to date and nothing to restart
-- `curl -I http://localhost`: `200 OK` (run 1, before the disk work; not repeated after the upgrade)
-- Not verified: free space after the restore
+- `df -h /` after the upgrade: 3.6G used, 3.1G available, 54%
+- `curl -I http://localhost`: `200 OK` (run 1 at 06:47:10 UTC, and again after the upgrade at 17:27:35 GMT on 29 Nov)
 
 ## Hypotheses I checked and ruled out
 
@@ -120,6 +124,7 @@ I did not edit `/etc/resolv.conf` (it is a stub managed by `systemd-resolved`) a
 - **I lost the fault record in run 1.** I ran `cat /root/.fault` without `sudo`, then ran the restore script, which deleted the file.
 - **I ran the first versions of both scripts, twice.** Their record has no pad status, and the restore prints nothing. The committed versions record the pad result and keep the record as `/root/.fault.last`.
 - **I did not trace the disk fault.** Next time: `df -h`, then `sudo du -xh / --max-depth=1 | sort -h | tail`, then `find`, as in Capstone 1.
+- **This attempt was not timed.** I did not record when the diagnosis started or finished, so it cannot count as a within-45-minutes capstone. A timed, cold-start combination run is still to be done.
 - **The "15 packages can be upgraded" line is stale** while the lists cannot be refreshed.
 - **A cache answer is weak proof.** `resolvectl query` said `Data from: cache`. The clean `apt update` was the real check.
 - **Typo:** `resolvectl status: ens5` needs a space and no colon.

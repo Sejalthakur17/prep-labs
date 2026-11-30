@@ -41,6 +41,14 @@ Note: my first wording of the ticket was "the website stopped loading". That did
 | 13 | `curl -I http://<public-ip>` (from my Mac) | `200 OK` | Site still fine |
 | 14 | `sudo touch /var/testfile && sudo rm /var/testfile` | `writes OK` | Disk accepts writes again |
 
+## Time limits
+
+| Phase | Limit | Actual |
+|-------|-------|--------|
+| Diagnose and fix | 45 min | about 7 min (first capstone, timed) |
+| Customer reply | 20 min | Not recorded |
+| Internal note / KB | 20 min | Not recorded |
+
 ## Root cause
 
 A 3.1G file (`/var/fill`) filled the root filesystem. In this exercise the fault was injected by my own script. In a real ticket I would ask the customer what changed around 07:13 (the file's creation time is a useful clue).
