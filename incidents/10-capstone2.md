@@ -29,13 +29,13 @@ nginx would not start because line 1 of `/etc/nginx/sites-enabled/default` conta
 | 1 | 05:44:26 | `sudo ./breakit.sh 3` | Terminal printed `Job for nginx.service failed...` | The script's own output exposed an nginx start failure (not blind). Fault injected at 05:44:26 |
 | 2 | ~05:44:39 | `systemctl status nginx.service` | `failed`; pre-start `nginx -t` exited with status 1; log line `unknown directive "this_is_a_typo" in /etc/nginx/sites-enabled/default:1` | The service never started. The cause is in the config, and the log names the file and line |
 | 3 | 05:44-05:48 | `journalctl -xeu nginx.service` | Same `[emerg]` line, start job failed | Confirms the status output; no other error hidden |
-| 4 | 05:44-05:48 | `curl -I http://203.0.113.10` (from my Mac) | `curl: (7) Failed to connect ... port 80 after 47 ms` | A fast failure means the connection was refused, so nothing is listening. A timeout would have pointed to the security group |
+| 4 | 05:44-05:48 | `curl -I http://<public-ip>` (from my Mac) | `curl: (7) Failed to connect ... port 80 after 47 ms` | A fast failure means the connection was refused, so nothing is listening. A timeout would have pointed to the security group |
 | 5 | 05:44-05:48 | `systemctl restart` (no unit name), then `systemctl restart nginx.service` without `sudo` | `Too few arguments`, then a password prompt | My typing mistakes; no change was made. On EC2 the `ubuntu` user normally has no password, so the prompt is a dead end. Use `sudo` |
 | 6 | 05:44-05:48 | `sudo systemctl restart nginx.service` | Failed again with the same error | Hypothesis "transient failure, a restart will fix it" rejected: the config is still invalid |
 | 7 | 05:48:30 | `sudo nginx -t` and `sudo head -5 /etc/nginx/sites-enabled/default` | `unknown directive "this_is_a_typo" ... :1`; line 1 of the file is `this_is_a_typo;` | **Root cause confirmed two ways:** the test output and the file itself |
 | 8 | 05:48-05:49 | `sudo sed -i --follow-symlinks '1d' /etc/nginx/sites-enabled/default`, then `head -3`, then `sudo nginx -t` | File now starts with the `##` comment; `syntax is ok`, `test is successful` | One change applied; config proven valid before I started nginx |
 | 9 | 05:49:35 | `sudo systemctl start nginx`, `systemctl status nginx --no-pager`, `curl -I localhost` | `active (running)`; `200 OK` | Fixed on the server |
-| 10 | 05:50:01 | `curl -I http://203.0.113.10` (from my Mac) | `200 OK` | Fixed from outside too |
+| 10 | 05:50:01 | `curl -I http://<public-ip>` (from my Mac) | `200 OK` | Fixed from outside too |
 | 11 | 05:50:36 | `sudo cat /root/.fault`, `sudo /root/restore.sh`, `curl -I localhost` | Fault record `6 2026-11-28T05:44:26Z`; restore ran cleanly; `200 OK` | My diagnosis matched the injected fault; system back to baseline |
 
 Times come from `Date:` headers and systemd timestamps. Rows with a range were run between the two timestamps around them.
@@ -67,7 +67,7 @@ nginx reads its whole configuration at start. One invalid line makes the whole c
 
 - `systemctl status nginx --no-pager`: `active (running)`
 - `curl -I localhost` on the server: `200 OK`
-- `curl -I http://203.0.113.10` from outside: `200 OK`
+- `curl -I http://<public-ip>` from outside: `200 OK`
 - Fault record `/root/.fault` read after the fix: `6`, matching my diagnosis
 
 ## Hypotheses I checked and ruled out

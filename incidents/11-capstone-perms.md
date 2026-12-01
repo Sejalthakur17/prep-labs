@@ -28,7 +28,7 @@ Reworded from the evidence: "Our website shows 403 Forbidden."
 | # | Time (UTC) | Command | What I saw | What I concluded |
 |---|------------|---------|-----------|------------------|
 | 1 | 05:54:49 | `curl -I localhost` | `403 Forbidden`, `Server: nginx/1.28.3` | nginx is running and answering, but refusing access. This is an access problem, not a down service |
-| 2 | 05:55:14 | `curl -I http://203.0.113.10` (from my Mac) | `403 Forbidden` | Same from outside, so the network path works and nginx is reachable |
+| 2 | 05:55:14 | `curl -I http://<public-ip>` (from my Mac) | `403 Forbidden` | Same from outside, so the network path works and nginx is reachable |
 | 3 | ~05:55:40 | `systemctl status nginx.service` | `active (running)` since 05:54:39; pre-start config test `status=0/SUCCESS` | The service and its config are healthy |
 | 4 | 05:55-05:59 | `journalctl -xeu nginx.service` | Only normal stop and start lines, no errors | nginx's service log does not hold the refusal; the reason must be in nginx's own error log |
 | 5 | 05:55-05:59 | `df -h` (after a typo, `df -h/`) | `/` at 54% used, 3.1G free | Full disk ruled out |
@@ -64,7 +64,7 @@ The network, the security group and the service were all fine: the request reach
 
 - `namei -l /var/www/html/index.nginx-debian.html`: every directory `drwxr-xr-x`, file `-rw-r--r--`, no `Permission denied`
 - `curl -I localhost`: `200 OK` (05:59:44)
-- `curl -I http://203.0.113.10` from my Mac (06:10:14, after the fix): `200 OK`
+- `curl -I http://<public-ip>` from my Mac (06:10:14, after the fix): `200 OK`
 - Fault record `/root/.fault` read after the fix: `7 2026-11-28T05:54:39Z`, matching my diagnosis
 - After `sudo /root/restore.sh`, `curl -I localhost` returned `200 OK` (06:10:47): the server is back to its clean baseline
 
