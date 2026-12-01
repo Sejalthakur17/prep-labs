@@ -4,7 +4,16 @@ Hands-on labs where I **reproduce a fault, diagnose it from logs and tools, fix 
 
 I'm building this to practise Linux and cloud support work on Ubuntu: troubleshooting, ownership of a problem from first report to fix, and clear written communication. It is a work in progress, and the table below shows what is done and what is still planned.
 
-*Last updated: 30 Nov 2026 (through Day 28: Gate 4 review of capstone tickets 1 to 3 and an extra blind run on `lab1`).*
+*Last updated: 2 Dec 2026 (through Day 28: Gate 4 review of capstone tickets 1 to 3 and an extra blind run on `lab1`; a timed redo of capstone 3 was attempted on 1 Dec and is described in the last table).*
+
+---
+
+## Highlights
+
+- 8 labs and 4 capstone tickets, written up as 12 incident reports, 8 KB articles and plain-language customer replies.
+- Start here: [incidents/12-capstone3.md](incidents/12-capstone3.md) (two faults in one ticket), [incidents/10-capstone2.md](incidents/10-capstone2.md), [kb/ec2-unreachable.md](kb/ec2-unreachable.md), [scripts/healthcheck.sh](scripts/healthcheck.sh).
+- Every claim is marked with what I actually ran. "Not verified" and "not tested" mean exactly that.
+- Public IP addresses that appeared in my logs are replaced with documentation addresses (203.0.113.x and 198.51.100.x).
 
 ---
 
@@ -47,10 +56,10 @@ prep-labs/
 
 ## Labs
 
-Status key: ✅ done and written up · 🟡 in progress · ⬜ planned
+Status key: ✅ done and written up · 🟡 in progress or attempted · ⬜ planned
 
 | # | Lab | What I reproduce and diagnose | Status | Write-up |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | Boot, service and permission faults | Broken `/etc/fstab` entry (emergency mode), failed nginx service, unreadable web root, port already in use | ✅ | [incidents/01-boot-failure.md](incidents/01-boot-failure.md) |
 | 2 | DNS and HTTP failures | Bad resolver, firewall blocking port 80, reverse proxy pointing at the wrong port | ✅ | [incidents/02-dns-http.md](incidents/02-dns-http.md) |
 | 3 | TLS faults | Expired certificate, hostname mismatch, incomplete chain, self-signed certificate | ✅ | [incidents/03-tls.md](incidents/03-tls.md) |
@@ -65,14 +74,14 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Lab 3 progress: TLS
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | Expired / wrong name / incomplete chain / self-signed | ✅ reproduced | Read the verify code from `openssl s_client` (10 expired, 62 hostname, 20/21 chain, 18 self-signed). An expired chain printed the error three times because the leaf, intermediate and root were all past expiry. Pointing `ssl_certificate_key` at the certificate instead of the key took nginx down, so I always run `nginx -t` before a reload. |
 | Duplicate `server_name` | ✅ found in Gate 2 | `nginx -t` passed but printed `conflicting server name "lab.local"`: an old test site and the new one both claimed it. nginx used the first in alphabetical order and ignored the other. Fixed by removing the old site's symlink, and confirmed the served certificate by comparing SHA-256 fingerprints. |
 
 ### Lab 4 progress: resource exhaustion
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | CPU load | ✅ reproduced | `stress-ng --cpu 2` took load to 1.87 on a 2-CPU instance. Found both workers in `htop` (F6, sort by PERCENT_CPU). `renice +10` only made a difference once another process (`htop`) competed for CPU: the reniced worker dropped to about 92%. Nice values matter under contention only. |
 | Memory and OOM kill | ✅ reproduced | `--vm-bytes 90%` is a percentage of *available* memory, and `--vm-bytes 600M` is split across workers, so neither exhausted RAM. A 1500M total did. `stress-ng` reported `passed: 2`, but `dmesg` showed many `Out of memory: Killed process ... (stress-ng-vm)` lines. nginx survived because `stress-ng` sets `oom_score_adj:1000` on its workers. Lesson: check `dmesg`, not the tool's summary. |
 | Full disk | ✅ reproduced | A 2 GB file took root from 41% to 72%. `du` without `-a` listed only directories and hid the file, but `/var` (2.6G) was far larger than its subfolders combined (about 550M), which pointed to a file sitting directly in it. `du -xah` and `find -size +500M` named `/var/big`. |
@@ -83,7 +92,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Lab 5 progress: network faults
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | Bridge: missing port | ✅ reproduced | Interface stayed `UP` with the right IP, but ping got 100% loss. The only clue was the missing port in `bridge link`. Fixed with `ip link set <port> master br0`. |
 | Bond: active-backup failover | ✅ reproduced | Failover worked in both directions and `Link Failure Count` increased. A continuous ping across the failover lost 0 packets (30 of 30 received, and 189 of 189 in a longer run). The bond did not switch back because no `primary` was set. A read right after the link went down showed stale state because of `miimon` polling. |
 | MTU mismatch | ✅ reproduced | Lowering one veth to MTU 1400 made small pings work while large don't-fragment pings got 100% loss with no error message. Found the path MTU by lowering the ping size until it passed (1372 + 28 bytes of headers = 1400). |
@@ -93,7 +102,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Lab 6 progress: virtualization (KVM/libvirt)
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | KVM host on EC2 | ✅ built | A normal EC2 instance is already a VM and hides the CPU's virtualization extensions, so I launched `kvm-host` (`m7i-flex.large`, 2 vCPU) with nested virtualization enabled. `egrep -c '(vmx\|svm)' /proc/cpuinfo` printed 4 on 2 vCPUs because Intel lists both a `flags` and a `vmx flags` line per CPU. `grep -c '^flags.*vmx'` gave 2, equal to `nproc`, and `kvm-ok` confirmed acceleration. |
 | Install the stack | ✅ fixed | `qemu-kvm` is a virtual package on 26.04, so apt aborted the whole install, and `usermod` then failed because the `libvirt` group did not exist yet. Installing `qemu-system-x86` fixed both. Write-up: [kb/qemu-kvm-no-installation-candidate-ubuntu-26-04.md](kb/qemu-kvm-no-installation-candidate-ubuntu-26-04.md). |
 | Verify | ✅ passed | `virsh list --all` ran cleanly, `/dev/kvm` exists (group `kvm`), `libvirtd` is active, and the `default` network is active with autostart. The checks are scripted in [scripts/verify-kvm-host.sh](scripts/verify-kvm-host.sh). |
@@ -111,7 +120,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Lab 7 progress: storage (LVM and NFS)
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | LVM: build and grow online | ✅ done | Two 2 GiB gp3 volumes appeared as `nvme1n1` and `nvme2n1`, not the names in the lab guide, so I matched `lsblk -o NAME,SIZE,SERIAL` to the console volume IDs before touching anything. One disk carried an old empty ext4 partition (only `lost+found`, checked read-only); I cleared it with `wipefs`. Built `vg0` from one disk, a 1 GiB LV (`df` showed 974M), then `vgextend` and `lvextend -r -L +1G` while mounted: `df` showed 2.0G and the test file survived. The LV used the whole first disk plus a sliver of the second. I did not test growing without `-r`. Notes: [notes/storage-lvm-nfs.md](notes/storage-lvm-nfs.md). |
 | NFS baseline | ✅ done | Server exported `/srv/share` to the client's private IP. The mount came up as `nfs4`, `vers=4.2`, `hard`, `sec=sys`. Files written on either side showed on the other with UID 1000 on both machines. As root on the client, `touch` created a file owned by 65534 (`nobody`): root_squash. The client's `ls -l` showed a `+` (ACL) the server did not; on Day 21 every file and the directory showed it, and I still did not run `getfacl`. |
 | `showmount` hang | ✅ found | `showmount -e` from the client hung while the mount worked and `nc` to port 2049 succeeded. Likely cause: `showmount` talks to `mountd` on a port my security group does not allow (not verified; `rpcinfo -p` would confirm). NFSv4 itself needs only 2049. |
@@ -125,7 +134,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Ubuntu lifecycle and security updates (Day 23)
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | Release and support | ✅ done | `lab1` runs Ubuntu 26.04.1 LTS (resolute). `pro security-status` showed 715 packages (708 Main/Restricted, 7 Universe/Multiverse), patched until 2031. The machine is not attached to Ubuntu Pro, which would extend Main/Restricted and Universe/Multiverse coverage to 2036. `ubuntu-security-status` now only redirects to `pro security-status`. |
 | Security update vs SRU | ✅ done | After `sudo apt update`, 30 packages were upgradable. The pocket in `apt list --upgradable` separated the kinds: `resolute-updates,resolute-security` (libexpat1, libpcap0.8t64, krb5 libs, tzdata, `linux-aws`) against `resolute-updates` only (vim, fwupd, snapd). The `fwupd` changelog says "Backport to resolute" with `LP:` bug numbers, which marks an SRU. `vim` received both kinds: `4.9` was `resolute-security` and `4.10` was `resolute`. |
 | Trace: libpcap (USN-9203-1) | ✅ done | The notice lists 7 CVEs: four in the BPF filter interpreter, two in the remote-capture (rpcap) feature, and CVE-2025-11961, which affects only 22.04 and 24.04, so it does not apply to 26.04. On my VM only `tcpdump` depends on `libpcap0.8t64`. `apt policy` went from `1.10.6-1ubuntu1.1` to `1.10.6-1ubuntu1.2`. The notice's Update instructions give `1.10.6-1ubuntu1.2` for 26.04 (and `1.10.4-4.1ubuntu3.2` for 24.04), which matches what `apt` installed. |
@@ -136,7 +145,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Scripting for support (Day 24)
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | `healthcheck.sh` | ✅ built | Built in four layers, running it after each: the eight manual checks, a header and swap note with a root-aware ports block, a `check_disk` function with a `WARN_DISK` threshold and a `problems` counter, then a failed-unit count, `--help` and a final `RESULT` line with exit code 0 or 1. Baseline on `lab1`: load near 0, about 590Mi of 908Mi memory available, no swap, root disk 42%, inodes 16%, 0 failed units. One run showed load 1.07 / 0.40 / 0.15 and the next 0.22 / 0.29 / 0.13: a short burst, and `packagekitd` had just started, but I did not check the journal for that minute. |
 | Tests | ✅ done | `bash -n` clean. `--help` exited 0. A normal run printed `all checks passed` with exit 0. `WARN_DISK=10` forced the warning and exit 1, and the script carried on to the next section. A throwaway unit made with `systemd-run --unit=failtest2 /bin/false` appeared as `failed` and raised the counter; after `systemctl reset-failed` the script passed again. I did not run the typo (`uptimee`) and unset-variable (`$NOPE`) tests. |
 | Stopped is not failed | ✅ found | With nginx stopped, `systemctl --failed` listed nothing and the first version printed `all checks passed` while the site was down. A unit stopped on purpose is `inactive`, not `failed`. Added `EXPECT_PORTS` and `check_port()`: with `EXPECT_PORTS="22 80 443"` and nginx stopped it warned on 80 and 443, printed `2 problem(s) found` and exited 1, and passed again after `systemctl start nginx`. |
@@ -150,7 +159,7 @@ Also done: firewalls on EC2 (security group vs `ufw`, DROP vs REJECT), written u
 ### Lab 8 progress: EC2 connectivity and Docker (Day 25)
 
 | Part | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | EC2 "cannot connect" checklist | ✅ written | [kb/ec2-unreachable.md](kb/ec2-unreachable.md) lists eight checks from the outside in: instance state and status checks, public IP, security group, network ACL, route table and internet gateway, key and username, system log, then the OS itself. It also has a table that reads the error text first: a timeout means packets are dropped, "refused" means nothing is listening, and `Permission denied (publickey)` means the server was reached or the client ignored the key. Not reproduced: network ACL, route table, the console system log and Instance Connect. |
 | Fault A: stale source IP | ✅ reproduced | SSH timed out although the security group had SSH, HTTP and HTTPS rules. `curl -4 ifconfig.me` printed a different address from the `/32` source on all three rules, and the "Last login ... from" line in the login banner showed my old address. My ISP had given me a new public IP. Editing the three rules to My IP fixed it at once. A rule made with My IP is a snapshot, and the symptom is the same timeout as a missing rule. |
 | Fault B: deleted port 22 rule | ✅ reproduced | Deleting the SSH rule gave the same `Operation timed out`, so the two faults cannot be told apart from the error text. The way to separate them is to compare the real IP with the rule's source, or to see that no port 22 row exists. I restored the rule. I did not test whether the console Connect button still works with port 22 closed (my reading is that it also uses SSH, so it would not). |
@@ -171,19 +180,19 @@ Timed "surprise ticket" practice: 45 minutes to diagnose, 20 for the customer re
 **Gate 4 review (Day 28).** Ticket 1, ticket 2 and the extra blind run each have an incident report, a customer reply and a KB article, and each diagnosis and fix finished inside the 45-minute limit (about 7, 5 and 5 minutes). I recorded how long the reply and the KB article took only for ticket 2 and the blind run. Ticket 3's diagnosis and fix took about 15 minutes in total by my own estimate, but I did not record start and end times, and the two faults were worked in two separate runs with both faults known in advance, so it is not a timed, cold-start capstone. A timed combination run from a cold start is planned (last row of the table).
 
 | Ticket | Status | What I found |
-|---|---|---|
+| --- | --- | --- |
 | 1: server seems wrong, site loads | ✅ done | My first wording of the ticket ("site down") did not fit. `curl` from outside and on the server both returned 200, and nginx was running and listening on 80 and 443. `df -h` showed `/` at 100% (48M free of 6.7G) and `df -i` showed 18% inodes used, so the cause was real space, not inodes. `du -xh / --max-depth=1` pointed to `/var` (4.2G), and `find -size +500M` named `/var/fill` (3.1G, created 07:13 UTC). `lsof +L1` showed no deleted-but-open file. After `rm`, `/` was at 54% with 3.1G free, `curl` still returned 200, and a `touch` and `rm` write test succeeded. From the first command to the verified fix took about 7 minutes (my first capstone, timed). The site stayed up because serving a static page only reads from disk; anything that writes (logs, uploads, `apt`) would have failed. `ss -tlnp \| grep nginx` printed nothing without `sudo` even though nginx was listening, so an empty result can mean no permission. Write-ups: [incidents/09-capstone1.md](incidents/09-capstone1.md) · [replies/09-capstone1.md](replies/09-capstone1.md) · [kb/01-disk-full-root.md](kb/01-disk-full-root.md) |
 | 2: nginx will not start | ✅ done (not fully blind) | The script printed `Job for nginx.service failed ...` on my terminal, so I knew the layer before I started; I wrote that into the report and silenced the script afterwards. `curl` from my Mac failed in 47 ms with `Couldn't connect` (refused, not a timeout), and `systemctl status` showed nginx `failed` at its pre-start `nginx -t` with `unknown directive "this_is_a_typo" in /etc/nginx/sites-enabled/default:1`. `sudo systemctl restart` failed the same way, which ruled out a temporary failure. `sudo nginx -t` and `head` on the file showed `this_is_a_typo;` on line 1. I removed that one line with `sed -i --follow-symlinks '1d'`, ran `nginx -t` until it passed, started nginx, and got 200 locally and from my Mac. The fault record said `6`, matching my diagnosis. From fault to verified fix took about 6 minutes (05:44:26 to 05:50:01 UTC); the reply and the KB article took about 10 to 15 minutes each (reviewing and editing my drafts). Mistakes: I typed `systemctl restart` with no unit name, then without `sudo`, which asked for a password (the `ubuntu` user normally has none on EC2, so `sudo` is the way). I used `--follow-symlinks` because `sites-enabled/default` is a symlink and plain `sed -i` would replace it with a regular file (general knowledge; I did not test it). A reload with a bad config should keep the old settings running while a restart does not (also not tested). When I reviewed my KB article afterwards, its backup step copied the file to `sites-enabled/default.bak`; nginx loads every file in that folder, so a leftover backup there becomes a second configuration. I moved the backup to `~/default.bak` in the article and in the report's prevention list. Write-ups: [incidents/10-capstone2.md](incidents/10-capstone2.md) · [replies/10-capstone2.md](replies/10-capstone2.md) · [kb/02-nginx-unknown-directive.md](kb/02-nginx-unknown-directive.md) |
 | Extra blind run: 403 Forbidden | ✅ done | The silenced script printed nothing, and I read the fault record only after the fix. `curl -I` returned `403 Forbidden` on the server (05:54:49) and from my Mac (05:55:14). `systemctl status` showed nginx `active (running)` with a passing pre-start config test, and `journalctl -u nginx` held only normal start and stop lines, so the cause was not a stopped service or a bad config. `df -h` showed 54% used. `namei -l /var/www/html/index.html` showed `drwx------ root root html` followed by `Permission denied`, and `/var/log/nginx/error.log` held `(13: Permission denied)` for both requests, with `user www-data;` in `nginx.conf`. So the nginx worker (`www-data`) could not enter a directory that only root could open. `chmod 755 /var/www/html` fixed it: 200 locally at 05:59:44 and from my Mac at 06:10:14. The fault record said `7`. From fault (05:54:39) to verified local fix took about 5 minutes. Mistakes: I first wrote that `index.html` lacked permission to execute or write, but the block was the directory, and nginx needs only `x` on each directory and `r` on the file. The log names `index.html` while the page that exists is `index.nginx-debian.html`. I typed `df -h/` without a space. Write-ups: [incidents/11-capstone-perms.md](incidents/11-capstone-perms.md) · [replies/11-capstone-perms.md](replies/11-capstone-perms.md) · [kb/03-nginx-403-directory-permissions.md](kb/03-nginx-403-directory-permissions.md) |
 | 3: combination fault (software updates fail) | ✅ done (first attempt: about 15 min estimated, not recorded at the time; not cold-start; disk fault confirmed on a repeat run, not traced to its source) | The ticket was "software updates and installs fail", and I knew in advance that the two faults were DNS and disk. By my own estimate the diagnosis and fix took about 15 minutes in total, but I did not record start and end times, and the two faults were worked in two runs, so this is not a timed capstone. **28 Nov, DNS fault:** `sudo apt update` printed `Temporary failure resolving` for `security.ubuntu.com` and the Mumbai mirror, with `Ign:` and `Err:` lines; the trailing "15 packages can be upgraded" came from cached lists. `ping 1.1.1.1` worked (0% loss) while `ping example.com` gave `Temporary failure in name resolution`, so the network worked and names failed. `resolvectl status` showed `ens5` using `192.0.2.1`; `dig @192.0.2.1` timed out and `dig @1.1.1.1` answered in 1 ms, so the internet and DNS in general were fine and that one server was dead. The DHCP lease file said `DNS=172.31.0.2`, so the live setting was an override. `sudo resolvectl revert ens5` was the one change: `ens5` went back to `172.31.0.2`, `apt update` printed four `Hit:` lines and `curl -I localhost` returned 200 (06:47:10 UTC). I did not need `networkctl reconfigure`. `resolvectl query` said `Data from: cache`, so I treated the clean `apt update` as the real proof. I did not check the disk that day: I never ran `df -h` before `restore-combo.sh` removed the pad file, the fault record was deleted before I read it (I ran `cat` without `sudo` first), and an `apt update` with only `Hit:` lines has nothing to write. **29 Nov, disk fault (repeat run, 17:11 UTC):** after injecting again, `df -h /` showed 6.6G used and 30M available (100%). I reverted the DNS setting first, then `sudo apt upgrade` planned 15 packages (50.6 MB to download) and stopped with `Error: You don't have enough free space in /var/cache/apt/archives/` before downloading anything. After `restore-combo.sh`, the same upgrade fetched 50.6 MB, installed all 15 packages, and `needrestart` reported the kernel up to date and no services to restart. **Gaps:** the fault record only said `combo <time> ens5`, so it could not show whether the pad was created (`df` showed it was). I did not look for the large file with `du` or `find`, and I ran `df` only afterwards (54% used, 3.1G free; `curl -I localhost` returned 200 at 17:27:35 UTC), so the disk fix was the restore script's, not a diagnosis of mine. I saw the two symptoms in two runs, not in one. Mistakes: `resolvectl status: ens5` (stray colon), and in run 1 I re-tested only `apt update`, not the installs the customer asked about; `apt update` with only `Hit:` lines cannot show a disk fault, and `apt upgrade` checks free space before it downloads. Write-ups (written up 29 Nov): [incidents/12-capstone3.md](incidents/12-capstone3.md) · [replies/12-capstone3.md](replies/12-capstone3.md) · [kb/04-apt-update-temporary-failure-resolving.md](kb/04-apt-update-temporary-failure-resolving.md) |
-| 3 (redo): timed combination run | ⬜ planned | A fresh combination-fault ticket run from a cold start with `breakit-combo.sh` (committed version), start and end times recorded, a 45-minute limit, and the large file traced with `du` and `find` and compared with `/root/.fault.last` only after the fix. |
+| 3 (redo): timed combination run | 🟡 attempted 1 Dec; repeat planned | **1 Dec attempt (fault injected 06:26:11 UTC):** `curl -I localhost` and `systemctl status nginx` both looked healthy, so the web server was not the problem. `sudo apt update` printed `Temporary failure resolving` for the Ubuntu mirror and security hosts, and `ping 1.1.1.1` worked while `ping example.com` failed, so the network was up and names were not resolving. `resolvectl status` showed `ens5` using `192.0.2.1`, `resolvectl query example.com` timed out, and `sudo resolvectl revert ens5` returned it to `172.31.0.2`; `apt update` then fetched its lists and `curl -I localhost` returned 200 at 06:40:49 UTC, about 14.5 minutes after injection. **Gaps:** I read `/root/.fault` before I ran `df -h /`, so I saw the disk at 100% (29M free) only after the record had named the fault. I never ran `du` or `find` to trace the large file, and the restore script freed it (3.1G free afterwards). I re-tested with `apt update` and `curl`, not with `sudo apt upgrade`, so I did not show that installs failed. The fault record held only `combo <time> ens5` and `restore-combo.sh` printed nothing, so the older script versions ran, not the committed ones. I did not record an end time. **Planned repeat:** the committed `breakit-combo.sh` and `restore-combo.sh`, `date -u` at the start and the end, `df -h /` and `df -i /` first, the large file traced with `du` and `find`, `sudo apt upgrade` as the final check, and `/root/.fault.last` read only after the fix, inside the 45-minute limit. |
 
 ---
 
 ## Scripts
 
 | Script | What it does |
-|---|---|
+| --- | --- |
 | `scripts/failed_ssh.sh` | Reads an SSH auth log and lists the IP addresses with the most failed password attempts. Tested on a sample log file. |
 | `scripts/hello.sh` and `scripts/hello.service` | A small demo service I use to practise systemd faults. |
 | `scripts/verify-kvm-host.sh` | Checks that a host can run KVM guests: CPU flag, `/dev/kvm`, `kvm-ok`, `libvirt` group membership, `virsh`, and the `default` network. Prints PASS or FAIL for each check. |
